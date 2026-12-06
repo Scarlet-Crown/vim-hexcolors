@@ -1,24 +1,58 @@
 
-" ==================================================
-" HexColors - Visualizer of HEX colors
-" Version: 1.0
-" Compatible with Vim 9.2+
-" ==================================================
+" ==========================================================
+" HexColors - HEX Color Preview for Vim
+" Version: 1.1.0
+" Requires: Vim 9.2+
+" ==========================================================
 
+if exists('g:loaded_hexcolors')
+    finish
+endif
 
 if !has('textprop') || !has('termguicolors')
     finish
 endif
 
-" Detect HEX colors: #RGB and #RRGGBB
+let g:loaded_hexcolors = 1
+
+" ==========================================================
+" Configuration
+" ==========================================================
+
+" Enable HexColors by default
+if !exists('g:hexcolors_enabled')
+    let g:hexcolors_enabled = 1
+endif
+
+" Color indicator symbol
+if !exists('g:hexcolors_symbol')
+    let g:hexcolors_symbol = '▪'
+endif
+
+" Number of spaces before the indicator
+if !exists('g:hexcolors_spacing')
+    let g:hexcolors_spacing = 1
+endif
+
+" Maximum number of lines to process
+" Set to 0 to disable the limit
+if !exists('g:hexcolors_max_lines')
+    let g:hexcolors_max_lines = 5000
+endif
+
+" ==========================================================
+" Script configuration
+" ==========================================================
+
 let s:hex_pattern = '#\%([0-9A-Fa-f]\{6}\|[0-9A-Fa-f]\{3}\)\>'
 
-" --------------------------------------------------
+" ==========================================================
 " Normalize HEX colors
-" Convert #RGB to #RRGGBB
-" --------------------------------------------------
+" Converts #RGB to #RRGGBB
+" ==========================================================
 
 function! s:NormalizeHex(hex) abort
+
     let l:value = substitute(a:hex, '#', '', '')
 
     if len(l:value) == 3
@@ -28,23 +62,23 @@ function! s:NormalizeHex(hex) abort
     endif
 
     return '#' . toupper(l:value)
+
 endfunction
 
-" --------------------------------------------------
-" Highlight and property type for a given HEX color
-" --------------------------------------------------
+" ==========================================================
+" Create highlight group and text property type
+" ==========================================================
 
 function! s:CreateColorType(hex) abort
+
     let l:color = s:NormalizeHex(a:hex)
     let l:name = 'HexColors_' . strpart(l:color, 1)
 
-    " The symbol uses the HEX color as foreground
     execute 'highlight ' . l:name
                 \ . ' guifg=' . l:color
                 \ . ' guibg=NONE'
                 \ . ' gui=NONE'
 
-    " Register the type if it does not exist yet
     if empty(prop_type_get(l:name))
         call prop_type_add(l:name, {
                     \ 'highlight': l:name,
@@ -53,37 +87,96 @@ function! s:CreateColorType(hex) abort
     endif
 
     return l:name
+
 endfunction
 
-" --------------------------------------------------
-" Update color samples
-" --------------------------------------------------
+" ==========================================================
+" Remove previous color indicators
+" ==========================================================
 
-function! s:RefreshColors() abort
+function! s:ClearColors() abort
+
+    if exists('b:hexcolors_types') && !empty(b:hexcolors_types)
+
+        call prop_remove({
+                    \ 'types': b:hexcolors_types,
+                    \ 'all': v:true
+                    \ }, 1, line('$'))
+
+    endif
+
+    let b:hexcolors_types = []
+    let b:hexcolors_tick = -1
+    let b:hexcolors_config = ''
+
+endfunction
+
+" ==========================================================
+" Refresh color indicators
+" ==========================================================
+
+function! s:RefreshColors(force) abort
+
+    if !g:hexcolors_enabled
+        return
+    endif
 
     " Ignore special buffers
     if &buftype !=# ''
         return
     endif
 
-    " Delete samples of previous colors
-    if exists('b:hexcolors_types') && !empty(b:hexcolors_types)
-        call prop_remove({
-                    \ 'types': b:hexcolors_types,
-                    \ 'all': v:true
-                    \ }, 1, line('$'))
+    " Validate configuration
+    let l:symbol = g:hexcolors_symbol
+    let l:spacing = max([0, g:hexcolors_spacing])
+    let l:max_lines = max([0, g:hexcolors_max_lines])
+
+    " Configuration signature
+    let l:config = string([
+                \ l:symbol,
+                \ l:spacing,
+                \ l:max_lines
+                \ ])
+
+    " Avoid unnecessary refreshes
+    if !a:force
+                \ && exists('b:hexcolors_tick')
+                \ && b:hexcolors_tick == b:changedtick
+                \ && get(b:, 'hexcolors_config', '') ==# l:config
+        return
     endif
 
-    " Reload the list of properties
-    let b:hexcolors_types = []
+    " Remove previous indicators
+    call s:ClearColors()
 
-    " Iterate through all lines in the buffer
+    " Avoid processing excessively large buffers
+    if l:max_lines > 0 && line('$') > l:max_lines
+
+        if !get(b:, 'hexcolors_limit_warning', 0)
+            echohl WarningMsg
+            echomsg 'HexColors: Buffer exceeds the configured line limit.'
+            echohl None
+
+            let b:hexcolors_limit_warning = 1
+        endif
+
+        let b:hexcolors_tick = b:changedtick
+        let b:hexcolors_config = l:config
+
+        return
+    endif
+
+    let b:hexcolors_limit_warning = 0
+
+    let l:indicator = repeat(' ', l:spacing) . l:symbol
+
+    " Iterate through buffer lines
     for l:lnum in range(1, line('$'))
 
         let l:line = getline(l:lnum)
         let l:start = 0
 
-        " Search for all colors in the line
+        " Search for HEX colors
         while 1
 
             let l:match = matchstrpos(
@@ -92,7 +185,6 @@ function! s:RefreshColors() abort
                         \ l:start
                         \ )
 
-            " End if no more matches exist
             if l:match[1] < 0
                 break
             endif
@@ -100,46 +192,99 @@ function! s:RefreshColors() abort
             let l:hex = l:match[0]
             let l:end = l:match[2]
 
-            " Create a highlight group and a property type for the color
+            " Create color property type
             let l:type = s:CreateColorType(l:hex)
 
-            " Register the type to clean up later
+            " Register property type for cleanup
             if index(b:hexcolors_types, l:type) < 0
                 call add(b:hexcolors_types, l:type)
             endif
 
-            " Add a small color indicator at the end of the HEX color
+            " Add virtual color indicator
             call prop_add(l:lnum, l:end + 1, {
                         \ 'type': l:type,
-                        \ 'text': ' ▪'
+                        \ 'text': l:indicator
                         \ })
 
-            " Continue searching after the found HEX
+            " Continue after current match
             let l:start = l:end
 
         endwhile
+
     endfor
+
+    " Save current buffer state
+    let b:hexcolors_tick = b:changedtick
+    let b:hexcolors_config = l:config
 
 endfunction
 
-" --------------------------------------------------
-" Manual refresh command
-" --------------------------------------------------
+" ==========================================================
+" Public commands
+" ==========================================================
 
-command! HexColorsRefresh call <SID>RefreshColors()
+" Manually refresh color indicators
+command! HexColorsRefresh call <SID>RefreshColors(1)
 
-" --------------------------------------------------
-" Automatically refresh colors
-" --------------------------------------------------
+" Enable HexColors
+function! s:Enable() abort
+
+    let g:hexcolors_enabled = 1
+
+    call <SID>RefreshColors(1)
+
+    echomsg 'HexColors: Enabled'
+
+endfunction
+
+command! HexColorsEnable call <SID>Enable()
+
+" Disable HexColors
+function! s:Disable() abort
+
+    let g:hexcolors_enabled = 0
+
+    call <SID>ClearColors()
+
+    echomsg 'HexColors: Disabled'
+
+endfunction
+
+command! HexColorsDisable call <SID>Disable()
+
+" Toggle plugin state
+function! s:Toggle() abort
+
+    if g:hexcolors_enabled
+        call <SID>Disable()
+    else
+        call <SID>Enable()
+    endif
+
+endfunction
+
+command! HexColorsToggle call <SID>Toggle()
+
+" ==========================================================
+" Automatic updates
+" ==========================================================
 
 augroup HexColorsPlugin
 
     autocmd!
 
-    " Al abrir o cambiar de buffer
-    autocmd BufReadPost,BufEnter * call <SID>RefreshColors()
+    " Initialize when a buffer is loaded or entered
+    autocmd BufReadPost,BufEnter * call <SID>RefreshColors(0)
 
-    " Al modificar el contenido
-    autocmd TextChanged,TextChangedI * call <SID>RefreshColors()
+    " Refresh after text changes
+    autocmd TextChanged,TextChangedI * call <SID>RefreshColors(0)
 
 augroup END
+
+" ==========================================================
+" Initialize current buffer
+" ==========================================================
+
+if g:hexcolors_enabled
+    call <SID>RefreshColors(0)
+endif
