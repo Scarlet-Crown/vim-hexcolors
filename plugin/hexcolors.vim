@@ -9,7 +9,7 @@ if exists('g:loaded_hexcolors')
     finish
 endif
 
-if !has('textprop') || !has('termguicolors')
+if !has('textprop') || (!has('termguicolors') && !has('gui_running'))
     finish
 endif
 
