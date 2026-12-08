@@ -78,6 +78,9 @@ function! s:CreateColorType(hex) abort
                 \ . ' guifg=' . l:color
                 \ . ' guibg=NONE'
                 \ . ' gui=NONE'
+                \ . ' ctermfg=' . s:HexToCterm(l:color)
+                \ . ' ctermbg=NONE'
+                \ . ' cterm=NONE'
 
     if empty(prop_type_get(l:name))
         call prop_type_add(l:name, {
@@ -87,6 +90,41 @@ function! s:CreateColorType(hex) abort
     endif
 
     return l:name
+
+endfunction
+
+" ==========================================================
+" Nearest xterm-256 color, for terminals without truecolor
+" ==========================================================
+
+function! s:HexToCterm(color) abort
+
+    let l:rgb = map([1, 3, 5], {_, i -> str2nr(strpart(a:color, i, 2), 16)})
+    let l:levels = [0, 95, 135, 175, 215, 255]
+
+    " Closest entry in the 6x6x6 color cube (16-231)
+    let l:idx = map(copy(l:rgb),
+                \ {_, v -> v < 48 ? 0 : v < 115 ? 1 : (v - 35) / 40})
+    let l:cube = map(copy(l:idx), {_, i -> l:levels[i]})
+
+    " Closest entry in the grayscale ramp (232-255)
+    let l:avg = (l:rgb[0] + l:rgb[1] + l:rgb[2]) / 3
+    let l:gray = min([23, max([0, (l:avg - 3) / 10])])
+    let l:level = 8 + l:gray * 10
+
+    let l:cube_dist = 0
+    let l:gray_dist = 0
+
+    for l:i in range(3)
+        let l:cube_dist += (l:rgb[l:i] - l:cube[l:i]) * (l:rgb[l:i] - l:cube[l:i])
+        let l:gray_dist += (l:rgb[l:i] - l:level) * (l:rgb[l:i] - l:level)
+    endfor
+
+    if l:gray_dist < l:cube_dist
+        return 232 + l:gray
+    endif
+
+    return 16 + 36 * l:idx[0] + 6 * l:idx[1] + l:idx[2]
 
 endfunction
 
