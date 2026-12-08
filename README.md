@@ -12,13 +12,13 @@ It provides an unobtrusive color preview directly within the editing environment
 
 HexColors displays visual color indicators next to hexadecimal color codes directly in Vim.
 
-![HexColors Overview](screenshots/overview.png)
+![HexColors Overview](screenshots/Overview.png)
 
 ### Multiple Color Formats
 
 HexColors supports multiple hexadecimal color values, including three-digit and six-digit notation.
 
-![HexColors Multiple Colors](screenshots/multiple-colors.png)
+![HexColors Multiple Colors](screenshots/Colors.png)
 
 
 ## Features
