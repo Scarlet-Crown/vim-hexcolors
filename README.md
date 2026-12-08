@@ -71,7 +71,7 @@ Restart Vim to load the plugin.
 Clone the repository:
 
 ```bash
-git clone https://github.com/Scarlet-Crown/vim-hexcolors.git
+git clone https://github.com/scarlet-crown/vim-hexcolors.git
 ```
 
 Copy the plugin file into your Vim configuration directory:
